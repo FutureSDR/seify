@@ -31,6 +31,11 @@ pub use rtlsdr::AsyncRtlSdr;
 #[cfg(all(feature = "rtlsdr", not(target_arch = "wasm32")))]
 pub use rtlsdr::RtlSdr;
 
+#[cfg(all(feature = "openhpsdr", not(target_arch = "wasm32")))]
+pub mod openhpsdr;
+#[cfg(all(feature = "openhpsdr", not(target_arch = "wasm32")))]
+pub use openhpsdr::OpenHpsdr;
+
 #[cfg(all(feature = "soapy", not(target_arch = "wasm32")))]
 pub mod soapy;
 #[cfg(all(feature = "soapy", not(target_arch = "wasm32")))]

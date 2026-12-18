@@ -10,7 +10,7 @@
 //!
 //! The default feature set enables the `soapy` backend. Other backends are
 //! enabled with Cargo features such as `rtlsdr`, `hackrf`, `hydrasdr`, `pluto`,
-//! `uhd`, `bladerf1`, `aaronia_http`, and `dummy`.
+//! `uhd`, `bladerf1`, `openhpsdr`, `aaronia_http`, and `dummy`.
 //! Async applications that use `nusb`-based drivers on native targets should
 //! enable exactly one of `smol` or `tokio` for runtime integration. For example,
 //! native HackRF, HydraSDR and bladeRF 1 async support combines the driver
@@ -465,6 +465,8 @@ pub enum Driver {
     Soapy,
     /// Native Rust USRP B2xx RX backend.
     Uhd,
+    /// OpenHPSDR Protocol 1 over UDP.
+    OpenHpsdr,
 }
 
 impl FromStr for Driver {
@@ -495,6 +497,9 @@ impl FromStr for Driver {
         }
         if s == "uhd" || s == "usrp" {
             return Ok(Driver::Uhd);
+        }
+        if s == "openhpsdr" {
+            return Ok(Driver::OpenHpsdr);
         }
         if s == "dummy" || s == "Dummy" {
             return Ok(Driver::Dummy);
