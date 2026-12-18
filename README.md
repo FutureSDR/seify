@@ -38,6 +38,7 @@ Available features:
 | `bladerf1` | `driver=bladerf` | Full-duplex bladeRF 1 RX/TX backend; native sync needs no runtime, native async requires `smol` or `tokio`; async WebUSB support on `wasm32-unknown-unknown`. |
 | `hackrf` | `driver=hackrf` | Half-duplex HackRF RX/TX backend; async WebUSB support on `wasm32-unknown-unknown`. |
 | `hydrasdr` | `driver=hydrasdr` | HydraSDR backend; async WebUSB support on `wasm32-unknown-unknown`. |
+| `openhpsdr` | `driver=openhpsdr` | Native synchronous RX/TX over UDP for Hermes and Hermes-Lite 2 running Protocol 1. |
 | `pluto` | `driver=pluto` | Native PlutoSDR IIO USB RX and configuration; sync, async, and WebUSB. TX is not implemented. |
 | `rtlsdr` | `driver=rtlsdr` | RTL-SDR backend using `rtlsdr-nusb`; native sync/async and WebUSB support. |
 | `uhd` | `driver=uhd` | USRP B2xx channel-zero RX using `uhd-rs`; native sync/async and WebUSB support. |
@@ -57,6 +58,59 @@ each supported RX/TX channel. UHD already enables AD936x tracking internally,
 HydraSDR removes ADC DC during IQ conversion, and bladeRF applies available DC
 calibration tables. The latter mechanisms are internal to their drivers and do
 not expose Seify's automatic DC correction toggle.
+
+## OpenHPSDR
+
+The experimental `openhpsdr` backend implements
+[OpenHPSDR Protocol 1](https://github.com/TAPR/OpenHPSDR-Firmware/tree/master/Protocol%201/Documentation)
+and [Hermes-Lite 2 extensions](https://github.com/softerhardware/Hermes-Lite2/wiki/Protocol).
+It supports Hermes (board ID 1) and Hermes-Lite 2 (ID 6, firmware major 40 or
+later). It exposes one RX and one TX channel through `impls::OpenHpsdr` and
+`DynDevice`. Protocol 2, timed operations and async streaming are unsupported.
+
+```sh
+cargo run --no-default-features --features openhpsdr --example probe -- --args driver=openhpsdr
+cargo run --no-default-features --features openhpsdr --example rx_generic -- --args driver=openhpsdr,addr=192.168.1.100 --frequency 7100000 --sample-rate 96000
+```
+
+By default, discovery uses IPv4 broadcast on UDP port 1024, including the
+broadcast addresses of active interfaces. Use `addr` for direct discovery,
+`port` to override the port and `serial` to select a MAC such as
+`00:11:22:33:44:55`. The optional `protocol` argument accepts `1`. Discovery
+reports busy radios and opening one returns `Error::Busy`. On HL2, set
+`n2adr=true` when using the N2ADR filter board to switch filters by frequency.
+
+RX and TX have independent frequencies, both initially 7.1 MHz. Frequency
+setters round to whole Hz. RX supports 48, 96, 192 and 384 kS/s and defaults
+to 48 kS/s. TX always runs at 48 kS/s. Stop both streams before changing
+the RX sample rate and stop TX before retuning it. Manual RX gain uses
+`ATT` on Hermes (−31 to 0 dB) or `LNA` on HL2 (−12 to +48 dB) in 1 dB steps.
+The controls report requested settings without hardware readback.
+
+The first active stream starts the UDP session. Each packet carries 126
+complex samples. Reads preserve partial packets and report `Error::Overrun`
+on a gap or queue overflow. The next read starts at the new packet.
+The background worker uses the radio's incoming packet clock to pace TX
+and send control words even when the application only transmits.
+
+**TX writes can produce RF.** Set the TX frequency before activation.
+Use `tx_streamer_with_args(&[0], "drive=16,pa=false")` to specify the raw
+drive byte (0–255, default 16) and the HL2 onboard amplifier (default off).
+Only the upper four drive bits apply on HL2. Drive zero does not guarantee
+silence. Activating a stream alone leaves MOX off. Writes enqueue normalized
+complex samples. The worker clips each component to ±1, keys only for queued
+packets and releases MOX when the queue runs dry. Set `end_burst` to pad a
+partial packet with zeros. Call `deactivate()` to drain TX before stopping.
+Dropping the stream cancels unsent samples. The last stream sends unkeyed
+packets and a stop command. UDP cannot guarantee their delivery.
+
+Run the loopback tests without a radio or opt into an RX-only hardware test
+by setting the radio address.
+
+```sh
+cargo test --no-default-features --features openhpsdr --test openhpsdr
+OPENHPSDR_ADDR=192.168.1.100 cargo test --no-default-features --features openhpsdr --test openhpsdr_hardware -- --ignored --nocapture
+```
 
 ## PlutoSDR
 

@@ -224,6 +224,9 @@ impl Default for Registry {
         #[cfg(all(feature = "uhd", not(target_arch = "wasm32")))]
         registry.register::<crate::impls::Uhd>();
 
+        #[cfg(all(feature = "openhpsdr", not(target_arch = "wasm32")))]
+        registry.register::<crate::impls::OpenHpsdr>();
+
         #[cfg(all(feature = "soapy", not(target_arch = "wasm32")))]
         registry.register::<crate::impls::Soapy>();
 
@@ -266,6 +269,16 @@ pub(crate) use impl_typed_device_backend;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn openhpsdr_registration_matches_feature_and_target() {
+        let driver = "openhpsdr".parse::<Driver>().unwrap();
+        assert_eq!(driver, Driver::OpenHpsdr);
+        assert_eq!(
+            Registry::default().contains(driver),
+            cfg!(all(feature = "openhpsdr", not(target_arch = "wasm32")))
+        );
+    }
 
     #[test]
     fn pluto_registration_matches_feature_and_target() {
